@@ -3,6 +3,7 @@ import { Et3400 } from './modules/Et3400.js';
 import { ExamineController } from '../examinables/ExamineController.js';
 import { keypad } from './modules/keypad.js';
 import { AutoLoader } from './modules/AutoLoader.js';
+import { Eta3400 } from './modules/Eta3400.js';
 
 /**
  * Create a listener for the keydown event
@@ -223,8 +224,41 @@ function doPopout() {
 }
 
 /**
- * Handles the message event sent from the popout window
- * @param {MessageEvent} event The event object sent from the popout window
+ * Shows or hides the embedded ETA-3400 terminal panel and, when showing it,
+ * moves keyboard focus into its screen.
+ */
+function doToggleEta3400Terminal() {
+    const panel = document.querySelector('#eta3400-terminal-panel');
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden) {
+        document.querySelector('#eta3400-terminal-screen').focus();
+    }
+}
+
+/**
+ * Writes a byte sent by the ETA-3400 expansion board's PIA to the embedded
+ * terminal screen. CR is dropped: the Monitor ROM always pairs it with LF,
+ * so LF alone is enough to start a new line.
+ * @param {number} byte
+ */
+function eta3400TerminalWrite(byte) {
+    const screen = document.querySelector('#eta3400-terminal-screen');
+    const character = byte & 0x7F;
+    if (character === 0x0D) {
+        return;
+    } else if (character === 0x08) {
+        screen.textContent = screen.textContent.slice(0, -1);
+    } else if (character === 0x0A) {
+        screen.textContent += '\n';
+    } else if (character >= 0x20 && character < 0x7F) {
+        screen.textContent += String.fromCharCode(character);
+    }
+    screen.scrollTop = screen.scrollHeight;
+}
+
+/**
+ * Handles the message event sent from the popout window.
+ * @param {MessageEvent} event The received message event
  */
 function onMessage({ data }) {
     if (typeof data !== 'string') {
@@ -273,6 +307,54 @@ window.addEventListener('load', () => {
     registerListeners();
     globalThis.et3400 = new Et3400();
     window.autoloader = new AutoLoader(globalThis.et3400);
+    globalThis.et3400.expansionBoard = new Eta3400({
+        onSerialTx: eta3400TerminalWrite
+    });
+    document.querySelector('#menu-eta3400-terminal-button').addEventListener('click', doToggleEta3400Terminal);
+    document.querySelector('#eta3400-terminal-screen').addEventListener('keydown', (event) => {
+        event.preventDefault();
+        // Stop this from also bubbling up to the document-level keypad
+        // listeners in registerListeners() - e.g. typing "D" here must not
+        // also press the physical DO key.
+        event.stopPropagation();
+        let code = null;
+        let echo = null;
+        if (event.key === 'Enter') {
+            code = 0x0D;
+            // The real Monitor never echoes input (see Eta3400 module docs);
+            // echo locally so typing is visible, as newline rather than the
+            // bare CR sent to the PIA, since eta3400TerminalWrite drops CR
+            // (it only expects CR paired with the Monitor's own LF output).
+            echo = 0x0A;
+        } else if (event.key === 'Backspace') {
+            code = 0x08;
+            echo = 0x08;
+        } else if (event.key === 'Escape') {
+            // Exits the Monitor's display/alter mode (M/I commands) back to
+            // the MON> prompt - see Software Reference Manual p.9. No visible
+            // echo: like CR/BS, this is a control code, not a printed char.
+            code = 0x1B;
+        } else if (event.ctrlKey && event.key.length === 1 && /[a-zA-Z]/.test(event.key)) {
+            code = event.key.toUpperCase().charCodeAt(0) - 64;
+        } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+            code = event.key.charCodeAt(0);
+            echo = code;
+        }
+        if (code !== null) {
+            globalThis.et3400.expansionBoard.pia.receiveByte(code);
+        }
+        if (echo !== null) {
+            eta3400TerminalWrite(echo);
+        }
+    });
+    document.querySelector('#eta3400-terminal-screen').addEventListener('keyup', (event) => {
+        // Without this, keyup still bubbles to the document-level keypad
+        // listeners in registerListeners() even though keydown was stopped
+        // above - and Escape's keyup is the physical RESET button's keyup,
+        // which calls Et3400.reset() and would wipe the ETA-3400 session.
+        event.preventDefault();
+        event.stopPropagation();
+    });
     globalThis.et3400.powerOff();
     globalThis.loadHex = function(...args) {
         if (args.length === 1) {

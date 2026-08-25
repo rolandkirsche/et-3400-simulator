@@ -225,3 +225,38 @@ dialog form * {
     max-width: 60%;
     max-height: 85%;
 }
+
+.eta3400-terminal-panel {
+    clear: both;
+    /* #simulator-svg is 800px wide, starting at the left edge; center this
+       panel under it rather than under the full (wider) page. */
+    width: 640px;
+    margin: 10px 0 24px 80px;
+}
+
+.eta3400-terminal-hint {
+    margin: 0 0 4px;
+    font-size: 12px;
+    color: #666;
+}
+
+.eta3400-terminal-screen {
+    margin: 0;
+    padding: 10px 12px;
+    height: 320px;
+    overflow-y: auto;
+    background: #0b0f0a;
+    color: #d6ffd6;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 14px;
+    line-height: 1.4;
+    white-space: pre-wrap;
+    word-break: break-all;
+    border-radius: 4px;
+    cursor: text;
+}
+
+.eta3400-terminal-screen:focus {
+    outline: 2px solid #3a8f3a;
+    outline-offset: -2px;
+}

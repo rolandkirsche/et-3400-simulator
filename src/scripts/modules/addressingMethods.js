@@ -46,6 +46,11 @@ function directWordWrite() {
  */
 function extendedByteRead() {
     const address = microprocessor.GMW();
+    // Read-modify-write opcodes (NEG/COM/LSR/ROR/ASR/ASL/ROL/DEC/INC in
+    // extended mode) write their result back via addressRegister (see e.g.
+    // COMM in Microprocessor.js); stash it here so that works. Pure-read
+    // opcodes sharing this addressing method just leave it unused.
+    microprocessor.addressRegister = address;
     return microprocessor.RMB(address);
 }
 
@@ -99,6 +104,9 @@ function immediateWord() {
  */
 function indexedByteRead() {
     const address = (microprocessor.indexRegister + microprocessor.GMB()) & 0xFFFF;
+    // See the comment in extendedByteRead: read-modify-write opcodes in
+    // indexed mode need this stashed for their write-back.
+    microprocessor.addressRegister = address;
     return microprocessor.RMB(address);
 }
 

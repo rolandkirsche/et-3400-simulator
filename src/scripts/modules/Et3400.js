@@ -26,10 +26,12 @@ export class Et3400 {
     #monitorProgram;
 
     /** @constructor */
-    constructor(memory, microprocessor, addressingMethods, displayElements) {
+    constructor(memory, microprocessor, addressingMethods, displayElements, expansionBoard) {
         this.memory = memory ?? new Memory();
         this.microprocessor = microprocessor ?? new Microprocessor(this, this.memory);
         this.addressingMethods = addressingMethods ?? contstructAddressingMethodTable(this.microprocessor);
+        // Optional ETA-3400 Memory/IO Accessory; see scripts/modules/Eta3400.js.
+        this.expansionBoard = expansionBoard ?? null;
         // Holds the current state of each seven-segment display
         this.displayLeds = [0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
         // Holds the DOM elements for each seven-segment display
