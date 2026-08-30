@@ -260,3 +260,17 @@ dialog form * {
     outline: 2px solid #3a8f3a;
     outline-offset: -2px;
 }
+
+.eta3400-terminal-screen:focus::after {
+    content: '\2588';
+    animation: eta3400-cursor-blink 1s step-end infinite;
+}
+
+@keyframes eta3400-cursor-blink {
+    0%, 50% {
+        opacity: 1;
+    }
+    50.01%, 100% {
+        opacity: 0;
+    }
+}

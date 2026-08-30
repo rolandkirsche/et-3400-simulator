@@ -19,6 +19,15 @@ export const ROM_BASE = ETA3400_ROM_BASE;
 export const ROM_SIZE = 0x1000;
 
 /**
+ * Cold-start entry point of Heath/Pittman Tiny BASIC, which shares this ROM
+ * with the Monitor (2K Monitor at `$1400`-`$1BFF`, 2K Tiny BASIC at
+ * `$1C00`-`$23FF`). Jumping here prints the "HTB1" banner and clears any
+ * previously entered program; verified against the real ROM by simulating a
+ * boot and a small `PRINT`/`RUN` session.
+ */
+export const BASIC_COLD_START = 0x1C00;
+
+/**
  * Entry points of the Monitor's character I/O routines. Tiny BASIC's own
  * character routines (`RCCHR`/`SNDCHR`, defined at `$1C06`/`$1C09`) simply
  * `JMP` into these same two addresses, so trapping here covers both.

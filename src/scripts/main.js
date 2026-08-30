@@ -3,7 +3,7 @@ import { Et3400 } from './modules/Et3400.js';
 import { ExamineController } from '../examinables/ExamineController.js';
 import { keypad } from './modules/keypad.js';
 import { AutoLoader } from './modules/AutoLoader.js';
-import { Eta3400, ROM_BASE, ROM_SIZE } from './modules/Eta3400.js';
+import { Eta3400, ROM_BASE, ROM_SIZE, BASIC_COLD_START } from './modules/Eta3400.js';
 
 /**
  * Create a listener for the keydown event
@@ -224,25 +224,52 @@ function doPopout() {
 }
 
 /**
- * Shows or hides the embedded ETA-3400 terminal panel and, when showing it,
- * moves keyboard focus into its screen.
+ * Forces the CPU to start executing at the given address, mirroring what
+ * keying in "PC <address> DO" on the base ET-3400's own keypad would do.
+ * @param {number} address
+ */
+function jumpEta3400Cpu(address) {
+    const mpu = globalThis.et3400.microprocessor;
+    mpu.HALT(0);
+    mpu.programCounter = address;
+    mpu.HALT(1);
+}
+
+/**
+ * Makes the embedded ETA-3400 terminal panel visible and moves keyboard
+ * focus into its screen.
+ */
+function showEta3400TerminalPanel() {
+    document.querySelector('#eta3400-terminal-panel').hidden = false;
+    document.querySelector('#eta3400-terminal-screen').focus();
+}
+
+/**
+ * Shows or hides the embedded ETA-3400 terminal panel. When showing it,
+ * jumps into the Monitor unless the CPU is already running somewhere inside
+ * the accessory ROM (e.g. the user already did this, or started Tiny BASIC).
  */
 function doToggleEta3400Terminal() {
     const panel = document.querySelector('#eta3400-terminal-panel');
     panel.hidden = !panel.hidden;
     if (!panel.hidden) {
         document.querySelector('#eta3400-terminal-screen').focus();
-        /* Convenience: on real hardware, reaching the ETA-3400's Monitor requires
-           keying in "PC 1400 DO" on the base ET-3400's own keypad. Jump there
-           automatically instead, unless the CPU already is running inside the
-           accessory ROM (e.g. the user already did this). */
         const mpu = globalThis.et3400.microprocessor;
         const inEta3400Rom = mpu.programCounter >= ROM_BASE && mpu.programCounter < ROM_BASE + ROM_SIZE;
         if (globalThis.et3400.powered && !inEta3400Rom) {
-            mpu.HALT(0);
-            mpu.programCounter = ROM_BASE;
-            mpu.HALT(1);
+            jumpEta3400Cpu(ROM_BASE);
         }
+    }
+}
+
+/**
+ * Shows the embedded terminal and cold-starts Tiny BASIC, printing its
+ * "HTB1" banner and discarding any previously entered program.
+ */
+function doStartEta3400Basic() {
+    showEta3400TerminalPanel();
+    if (globalThis.et3400.powered) {
+        jumpEta3400Cpu(BASIC_COLD_START);
     }
 }
 
@@ -322,6 +349,7 @@ window.addEventListener('load', () => {
         onSerialTx: eta3400TerminalWrite
     });
     document.querySelector('#menu-eta3400-terminal-button').addEventListener('click', doToggleEta3400Terminal);
+    document.querySelector('#menu-eta3400-basic-button').addEventListener('click', doStartEta3400Basic);
     document.querySelector('#eta3400-terminal-screen').addEventListener('keydown', (event) => {
         event.preventDefault();
         // Stop this from also bubbling up to the document-level keypad
@@ -348,7 +376,9 @@ window.addEventListener('load', () => {
         } else if (event.ctrlKey && event.key.length === 1 && /[a-zA-Z]/.test(event.key)) {
             code = event.key.toUpperCase().charCodeAt(0) - 64;
         } else if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
-            code = event.key.charCodeAt(0);
+            /* The real Monitor/Tiny BASIC only recognize uppercase input (period
+               terminal keyboards had no lowercase); fold typed letters to match. */
+            code = event.key.toUpperCase().charCodeAt(0);
             echo = code;
         }
         if (code !== null) {
