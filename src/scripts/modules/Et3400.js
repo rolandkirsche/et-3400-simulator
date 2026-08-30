@@ -122,7 +122,6 @@ export class Et3400 {
         this.powered = true;
         // Clear the display update flag
         globalThis.doDisplayUpdate = undefined;
-        this.microprocessor.HALT(1);
         // Update Power LED on Simulator and add the glow effect
         this.powerLed?.classList.add('active');
         this.powerLedGlow?.classList.add('on');

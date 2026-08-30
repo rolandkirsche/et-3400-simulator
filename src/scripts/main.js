@@ -3,7 +3,7 @@ import { Et3400 } from './modules/Et3400.js';
 import { ExamineController } from '../examinables/ExamineController.js';
 import { keypad } from './modules/keypad.js';
 import { AutoLoader } from './modules/AutoLoader.js';
-import { Eta3400 } from './modules/Eta3400.js';
+import { Eta3400, ROM_BASE, ROM_SIZE } from './modules/Eta3400.js';
 
 /**
  * Create a listener for the keydown event
@@ -232,6 +232,17 @@ function doToggleEta3400Terminal() {
     panel.hidden = !panel.hidden;
     if (!panel.hidden) {
         document.querySelector('#eta3400-terminal-screen').focus();
+        /* Convenience: on real hardware, reaching the ETA-3400's Monitor requires
+           keying in "PC 1400 DO" on the base ET-3400's own keypad. Jump there
+           automatically instead, unless the CPU already is running inside the
+           accessory ROM (e.g. the user already did this). */
+        const mpu = globalThis.et3400.microprocessor;
+        const inEta3400Rom = mpu.programCounter >= ROM_BASE && mpu.programCounter < ROM_BASE + ROM_SIZE;
+        if (globalThis.et3400.powered && !inEta3400Rom) {
+            mpu.HALT(0);
+            mpu.programCounter = ROM_BASE;
+            mpu.HALT(1);
+        }
     }
 }
 
