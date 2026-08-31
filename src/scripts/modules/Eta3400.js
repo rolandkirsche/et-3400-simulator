@@ -25,13 +25,24 @@ export const ROM_SIZE = 0x1000;
  * previously entered program; verified against the real ROM by simulating a
  * boot and a small `PRINT`/`RUN` session.
  *
- * Known issue: `LIST` only reprints the line number, not the line's text -
- * traced to zero-page pointer `$2A` (a scratch "current char" pointer also
- * used while scanning the keyword table on line entry) holding a stale
- * ROM-range address instead of the stored line's text address by the time
- * LIST's character-output loop reads it. `RUN` is unaffected. Not yet
- * determined whether this is a real firmware quirk or an emulator bug in
- * whatever should (re-)initialize that pointer before LIST prints.
+ * Known issue: `LIST` only reprints the line number, not the line's text.
+ * Root-caused (not just traced) to the Tiny BASIC "check for break" routine
+ * at $1B1F: COMA unconditionally sets carry, ROLA rotates it based on the
+ * complemented value's old bit 7, TSTM unconditionally clears carry again,
+ * and SEC unconditionally sets it - every one of the 6800 opcodes involved
+ * was individually verified against real 6800 semantics (including against
+ * this simulator's own COM/ROL/TST implementations) and each behaves
+ * correctly. But the specific sequence is a tautology: for every possible
+ * byte read from $1000 (the terminal status register), it provably ends in
+ * carry=1, so the caller's `BCS` after it always branches to the "exit early"
+ * path - LIST bails right after the line number on every call, independent
+ * of terminal/keyboard state. RUN is unaffected (it doesn't call this path).
+ * Confirmed against Holger Veit's reconstructed source
+ * (ittybittycomputers.com/IttyBitty/TinyBasic/TB_6800.asm) and Tom Pittman's
+ * original TINY BASIC 6800 V.3R listing; unresolved whether this is a real,
+ * shipped firmware quirk or a mislabeled/misunderstood routine purpose -
+ * not fixed here since it would mean deviating from faithful CPU emulation
+ * to special-case one routine's outcome.
  */
 export const BASIC_COLD_START = 0x1C00;
 
