@@ -24,6 +24,14 @@ export const ROM_SIZE = 0x1000;
  * `$1C00`-`$23FF`). Jumping here prints the "HTB1" banner and clears any
  * previously entered program; verified against the real ROM by simulating a
  * boot and a small `PRINT`/`RUN` session.
+ *
+ * Known issue: `LIST` only reprints the line number, not the line's text -
+ * traced to zero-page pointer `$2A` (a scratch "current char" pointer also
+ * used while scanning the keyword table on line entry) holding a stale
+ * ROM-range address instead of the stored line's text address by the time
+ * LIST's character-output loop reads it. `RUN` is unaffected. Not yet
+ * determined whether this is a real firmware quirk or an emulator bug in
+ * whatever should (re-)initialize that pointer before LIST prints.
  */
 export const BASIC_COLD_START = 0x1C00;
 
