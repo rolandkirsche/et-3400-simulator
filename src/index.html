@@ -20487,8 +20487,32 @@
       </svg>
     </div>
     <div id="eta3400-terminal-panel" class="eta3400-terminal-panel" hidden>
-      <p class="eta3400-terminal-hint">H9 Terminal &mdash; hier klicken, dann tippen.</p>
-      <pre id="eta3400-terminal-screen" class="eta3400-terminal-screen" tabindex="0"></pre>
+      <p class="eta3400-terminal-hint">H9 Terminal &mdash; Bildschirm anklicken, dann tippen. BREAK: Taste unten oder Strg+C.</p>
+      <div class="h9-stage">
+        <img src="./images/h9.webp" alt="Heathkit H9 Video Terminal" width="1448" height="1086">
+        <div class="h9-mask"></div>
+        <div id="eta3400-terminal-screen" class="h9-screen" tabindex="0" aria-label="H9 Bildschirm"><canvas id="h9-canvas"></canvas></div>
+      </div>
+      <div class="h9-keys">
+        <button type="button" data-h9="break">BREAK</button>
+        <button type="button" data-h9="cursorLeft">&#9664;</button>
+        <button type="button" data-h9="cursorUp">&#9650;</button>
+        <button type="button" data-h9="cursorDown">&#9660;</button>
+        <button type="button" data-h9="cursorRight">&#9654;</button>
+        <button type="button" data-h9="home">HOME</button>
+        <button type="button" data-h9="eraseToEndOfLine">EOL</button>
+        <button type="button" data-h9="eraseToEndOfPage">PAGE</button>
+        <button type="button" data-h9="eraseScreen">ERASE</button>
+        <button type="button" data-h9="rows">12/24 Zeilen</button>
+      </div>
+      <div class="h9-keys">
+        <span id="tape-status">Kassette: leer</span>
+        <button type="button" id="tape-rewind">Zurückspulen</button>
+        <button type="button" id="tape-new">Neues Band</button>
+        <button type="button" id="tape-save">Band speichern</button>
+        <button type="button" id="tape-load">Band einlegen</button>
+        <input type="file" id="tape-file" accept=".tape" hidden>
+      </div>
     </div>
     <dialog id="disclaimer">
       <form>
@@ -20536,4 +20560,4 @@
       </form>
     </dialog>
   </body>
-</html>
+</html>

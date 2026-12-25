@@ -4,6 +4,7 @@ import { ExamineController } from '../examinables/ExamineController.js';
 import { keypad } from './modules/keypad.js';
 import { AutoLoader } from './modules/AutoLoader.js';
 import { Eta3400, ROM_BASE, ROM_SIZE, BASIC_COLD_START } from './modules/Eta3400.js';
+import { H9Terminal } from './modules/H9Terminal.js';
 
 /**
  * Create a listener for the keydown event
@@ -269,29 +270,69 @@ function doToggleEta3400Terminal() {
 function doStartEta3400Basic() {
     showEta3400TerminalPanel();
     if (globalThis.et3400.powered) {
+        globalThis.et3400.expansionBoard.pia.initializeTerminalPort();
         jumpEta3400Cpu(BASIC_COLD_START);
     }
 }
 
+/** The H9 terminal coupled to the ETA-3400's serial port. */
+let h9;
+
 /**
- * Writes a byte sent by the ETA-3400 expansion board's PIA to the embedded
- * terminal screen. CR is dropped: the Monitor ROM always pairs it with LF,
- * so LF alone is enough to start a new line.
+ * Writes a byte sent by the ETA-3400 expansion board's PIA to the terminal.
  * @param {number} byte
  */
 function eta3400TerminalWrite(byte) {
+    h9.put(byte);
+}
+
+/** Sends a BREAK from the terminal. */
+function sendEta3400Break() {
+    globalThis.et3400.expansionBoard.pia.sendBreak();
+}
+
+/** Wires up the H9's keys and the cassette controls below the terminal. */
+function registerTerminalControls() {
     const screen = document.querySelector('#eta3400-terminal-screen');
-    const character = byte & 0x7F;
-    if (character === 0x0D) {
-        return;
-    } else if (character === 0x08) {
-        screen.textContent = screen.textContent.slice(0, -1);
-    } else if (character === 0x0A) {
-        screen.textContent += '\n';
-    } else if (character >= 0x20 && character < 0x7F) {
-        screen.textContent += String.fromCharCode(character);
+    for (const button of document.querySelectorAll('[data-h9]')) {
+        button.addEventListener('click', () => {
+            const action = button.dataset.h9;
+            if (action === 'break') {
+                sendEta3400Break();
+            } else if (action === 'rows') {
+                h9.resize(h9.rows === 12 ? 24 : 12);
+            } else {
+                h9[action]();
+            }
+            screen.focus();
+        });
     }
-    screen.scrollTop = screen.scrollHeight;
+    const tape = () => globalThis.et3400.expansionBoard.tape;
+    const file = document.querySelector('#tape-file');
+    document.querySelector('#tape-rewind').addEventListener('click', () => tape().rewind());
+    document.querySelector('#tape-new').addEventListener('click', () => tape().insert());
+    document.querySelector('#tape-load').addEventListener('click', () => file.click());
+    document.querySelector('#tape-save').addEventListener('click', () => {
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(new Blob([new Uint8Array(tape().bytes)]));
+        link.download = 'et3400.tape';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    });
+    file.addEventListener('change', async () => {
+        if (file.files.length) {
+            tape().insert(new Uint8Array(await file.files[0].arrayBuffer()));
+            file.value = '';
+        }
+    });
+}
+
+/** Shows how much is on the tape and where it is. */
+function showTapeStatus() {
+    const { bytes, position } = globalThis.et3400.expansionBoard.tape;
+    document.querySelector('#tape-status').textContent = bytes.length
+        ? `Kassette: ${bytes.length} Bytes, Position ${position}`
+        : 'Kassette: leer';
 }
 
 /**
@@ -346,8 +387,12 @@ window.addEventListener('load', () => {
     globalThis.et3400 = new Et3400();
     window.autoloader = new AutoLoader(globalThis.et3400);
     globalThis.et3400.expansionBoard = new Eta3400({
-        onSerialTx: eta3400TerminalWrite
+        onSerialTx: eta3400TerminalWrite,
+        onTapeChange: showTapeStatus
     });
+    h9 = new H9Terminal(document.querySelector('#h9-canvas'));
+    setInterval(() => h9.render(), 120);
+    registerTerminalControls();
     document.querySelector('#menu-eta3400-terminal-button').addEventListener('click', doToggleEta3400Terminal);
     document.querySelector('#menu-eta3400-basic-button').addEventListener('click', doStartEta3400Basic);
     document.querySelector('#eta3400-terminal-screen').addEventListener('keydown', (event) => {
@@ -358,13 +403,15 @@ window.addEventListener('load', () => {
         event.stopPropagation();
         let code = null;
         let echo = null;
+        if (event.ctrlKey && event.key.toLowerCase() === 'c') {
+            sendEta3400Break();
+            return;
+        }
         if (event.key === 'Enter') {
             code = 0x0D;
             // The real Monitor never echoes input (see Eta3400 module docs);
-            // echo locally so typing is visible, as newline rather than the
-            // bare CR sent to the PIA, since eta3400TerminalWrite drops CR
-            // (it only expects CR paired with the Monitor's own LF output).
-            echo = 0x0A;
+            // echo locally so typing is visible.
+            echo = 0x0D;
         } else if (event.key === 'Backspace') {
             code = 0x08;
             echo = 0x08;
@@ -386,6 +433,12 @@ window.addEventListener('load', () => {
         }
         if (echo !== null) {
             eta3400TerminalWrite(echo);
+            if (echo === 0x0D) {
+                eta3400TerminalWrite(0x0A);
+            } else if (echo === 0x08) {
+                eta3400TerminalWrite(0x20);
+                eta3400TerminalWrite(0x08);
+            }
         }
     });
     document.querySelector('#eta3400-terminal-screen').addEventListener('keyup', (event) => {

@@ -44,6 +44,52 @@ export const OUTCH_ADDRESS = 0x1865;
 export const INCH_ADDRESS = 0x18E1;
 
 /**
+ * Entry points of the Monitor's software cassette routines: OCB writes the
+ * byte in accumulator A, OLT writes five seconds of leader, ICC reads one byte
+ * into A with the stop bit in carry. Trapped like OUTCH/INCH above. Used by
+ * the Monitor's T/P/L commands and Tiny BASIC's SAVE/LOAD.
+ */
+export const OCB_ADDRESS = 0x1814;
+export const OLT_ADDRESS = 0x1827;
+export const ICC_ADDRESS = 0x1935;
+
+/** A virtual cassette: the recorded bytes and the current read position. */
+export class CassetteTape {
+    constructor(onChange) {
+        this.bytes = [];
+        this.position = 0;
+        this.onChange = onChange || (() => {});
+    }
+
+    /** Appends a byte at the end of the tape. */
+    record(byte) {
+        this.bytes.push(byte & 0xFF);
+        this.onChange();
+    }
+
+    /** @returns {number|undefined} The next byte, or undefined at the end. */
+    play() {
+        if (this.position >= this.bytes.length) {
+            return undefined;
+        }
+        const byte = this.bytes[this.position++];
+        this.onChange();
+        return byte;
+    }
+
+    rewind() {
+        this.position = 0;
+        this.onChange();
+    }
+
+    /** Inserts another tape, rewound. */
+    insert(bytes = []) {
+        this.bytes = Array.from(bytes);
+        this.rewind();
+    }
+}
+
+/**
  * Emulates the MC6821 PIA on the ETA-3400. Only Port A (the terminal line)
  * has working data flow, driven by Eta3400.trapExecution rather than by bit
  * level reads/writes of ORA - see OUTCH_ADDRESS/INCH_ADDRESS above. Port B
@@ -63,6 +109,28 @@ export class Mc6821Pia {
         this.onSerialTx = onSerialTx || (() => {});
         // Bytes received from the coupled terminal, waiting to be picked up by INCH.
         this.rxQueue = [];
+        // The line is held low (BREAK) until this time, in ms.
+        this.breakUntil = 0;
+    }
+
+    /**
+     * Sends a BREAK: holds the serial input line low for a moment, as the H9's
+     * BREAK key does. Pending input is dropped.
+     * @param {number} [duration] - Milliseconds.
+     */
+    sendBreak(duration = 250) {
+        this.rxQueue.length = 0;
+        this.breakUntil = Date.now() + duration;
+    }
+
+    /**
+     * Puts Port A into the state the Monitor's start-up code leaves it in.
+     * Needed when jumping straight into Tiny BASIC: with the control register
+     * still clear, the data port reads as 0, which BASIC takes for BREAK.
+     */
+    initializeTerminalPort() {
+        this.ddra = 0x01;
+        this.cra = 0x04;
     }
 
     /**
@@ -81,7 +149,7 @@ export class Mc6821Pia {
                 // always looks idle here. Reading 0 means "start bit" or
                 // BREAK: Tiny BASIC's break check ($1B1F) then stops LIST
                 // after the first line number.
-                return 0x80;
+                return Date.now() < this.breakUntil ? 0x00 : 0x80;
             case PIA_CRA:
                 return this.cra;
             case PIA_ORB_DDRB:
@@ -160,9 +228,10 @@ export class Mc6821Pia {
  */
 export class Eta3400 {
     /** @constructor */
-    constructor({ romImage, onSerialTx } = {}) {
+    constructor({ romImage, onSerialTx, onTapeChange } = {}) {
         this.rom = Eta3400.#decodeRom(romImage ?? ETA3400_ROM);
         this.pia = new Mc6821Pia({ onSerialTx });
+        this.tape = new CassetteTape(onTapeChange);
     }
 
     /**
@@ -236,6 +305,26 @@ export class Eta3400 {
                 return true;
             }
             microprocessor.accumulatorA = this.pia.takeQueuedByte();
+            microprocessor.RTS();
+            return true;
+        }
+        if (address === OCB_ADDRESS) {
+            this.tape.record(microprocessor.accumulatorA);
+            microprocessor.RTS();
+            return true;
+        }
+        if (address === OLT_ADDRESS) {
+            microprocessor.RTS();
+            return true;
+        }
+        if (address === ICC_ADDRESS) {
+            const byte = this.tape.play();
+            if (byte === undefined) {
+                // End of tape: wait, like real hardware with no signal.
+                return true;
+            }
+            microprocessor.accumulatorA = byte;
+            microprocessor.statusRegister.carry = 1;
             microprocessor.RTS();
             return true;
         }
