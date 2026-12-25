@@ -346,7 +346,7 @@ function registerTerminalControls() {
         link.href = URL.createObjectURL(new Blob([new Uint8Array(tape().bytes)]));
         link.download = 'et3400.tape';
         link.click();
-        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        setTimeout(() => URL.revokeObjectURL(link.href), 60000);
     });
     file.addEventListener('change', async () => {
         if (file.files.length) {
