@@ -157,7 +157,7 @@ function invalid() {
 function relative() {
     const operand = microprocessor.GMB();
     microprocessor.operand = operand;
-    const address = microprocessor.programCounter + operand - (operand > 128 ? 256 : 0);
+    const address = microprocessor.programCounter + operand - (operand > 127 ? 256 : 0);
     microprocessor.addressRegister = address & 0xFFFF;
     return operand;
 }

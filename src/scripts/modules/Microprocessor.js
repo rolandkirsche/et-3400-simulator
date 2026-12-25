@@ -209,7 +209,7 @@ export class Microprocessor {
      * the result in Accumulator A
      */
     ADCA() {
-        this.accumulatorA = this.ADD(this.accumulatorA + this.statusRegister.carry);
+        this.accumulatorA = this.ADD(this.accumulatorA, this.statusRegister.carry);
     }
 
     /**
@@ -218,7 +218,7 @@ export class Microprocessor {
      * the result in Accumulator B
      */
     ADCB() {
-        this.accumulatorB = this.ADD(this.accumulatorB + this.statusRegister.carry);
+        this.accumulatorB = this.ADD(this.accumulatorB, this.statusRegister.carry);
     }
 
     /**
@@ -226,13 +226,13 @@ export class Microprocessor {
      * @param {number} ARG 
      * @returns {number}
      */
-    ADD(ARG) {
-        return this._cc_Overflow_NegativeZero(
-            this.calculateOverflowStatus(ARG, this.operand, this.result = ARG + this.operand),
-            this.result,
-            this._cc__Half(ARG, this.operand, this.result),
-            this._cc__Carry(ARG, this.operand, this.result)
-        );
+    ADD(ARG, carry = 0) {
+        const operand = this.operand;
+        const sum = ARG + operand + carry;
+        this.statusRegister.half = ((ARG & 0x0F) + (operand & 0x0F) + carry) > 0x0F;
+        this.statusRegister.carry = sum > 0xFF;
+        this.result = sum;
+        return this._cc_Overflow_NegativeZero((~(ARG ^ operand) & (ARG ^ sum) & 0x80) !== 0, sum);
     }
 
     /**
@@ -644,7 +644,10 @@ export class Microprocessor {
      * @returns {number}
      */
     CPX() {
-        return this._cc_Overflow_NegativeZero(this.calculateOverflowStatus(this.indexRegister, this.operand, this.result = this.indexRegister - this.operand), this.result);
+        const difference = (this.indexRegister - this.operand) & 0xFFFF;
+        this.statusRegister.negative = difference >> 15;
+        this.statusRegister.zero = difference === 0;
+        this.statusRegister.overflow = ((this.indexRegister ^ this.operand) & (this.indexRegister ^ difference) & 0x8000) !== 0;
     }
 
     /**
@@ -653,21 +656,20 @@ export class Microprocessor {
      * Binary Coded Decimal (BCD) number.
      */
     DAA() {
-        const temp = this.accumulatorA;
-        if (((temp & 0x0F) > 9) || this.statusRegister.half) {
-            this.calculateOverflowStatus(temp, 0x06, this.accumulatorA += 0x06);
+        const value = this.accumulatorA;
+        const low = value & 0x0F, high = value >> 4;
+        let correction = 0;
+        if (this.statusRegister.half || low > 9) {
+            correction |= 0x06;
         }
-        if ((((this.accumulatorA & 0xF0) >> 8) > 9) || this.statusRegister.carry) {
-            this.calculateOverflowStatus(temp, 0x60, this.accumulatorA += 0x60);
-        }
-        if (((this.accumulatorA & 0x0F) > 9) && ((this.accumulatorA & 0xF0) == 0x90)) {
-            this.calculateOverflowStatus(temp, 0x60, this.accumulatorA += 0x60);
-        }
-        if (((this.accumulatorA & 0xF0) >> 8) > 9) {
+        if (this.statusRegister.carry || high > 9 || (high > 8 && low > 9)) {
+            correction |= 0x60;
             this.statusRegister.carry = 1;
         }
-        this.calculateNegativeStatus(this.accumulatorA);
-        this.calculateZeroStatus(this.accumulatorA);
+        // V is undefined after DAA on the 6800 and is left unchanged here.
+        this.accumulatorA = (value + correction) & 0xFF;
+        this.statusRegister.negative = this.accumulatorA >> 7;
+        this.statusRegister.zero = this.accumulatorA === 0;
     }
 
     /**
@@ -1229,7 +1231,7 @@ export class Microprocessor {
      * the carry flag and stores the result in Accumulator A.
      */
     SBCA() {
-        this.accumulatorA = this.SUB(this.accumulatorA - this.statusRegister.carry);
+        this.accumulatorA = this.SUB(this.accumulatorA, this.statusRegister.carry);
     }
 
     /**
@@ -1238,7 +1240,7 @@ export class Microprocessor {
      * the carry flag and stores the result in Accumulator B.
      */
     SBCB() {
-        this.accumulatorB = this.SUB(this.accumulatorB - this.statusRegister.carry);
+        this.accumulatorB = this.SUB(this.accumulatorB, this.statusRegister.carry);
     }
 
     /**
@@ -1300,6 +1302,9 @@ export class Microprocessor {
      */
     STS() {
         this.WMW(this.addressRegister, this.stackPointer);
+        this.statusRegister.negative = this.stackPointer >> 15;
+        this.statusRegister.zero = this.stackPointer === 0;
+        this.statusRegister.overflow = 0;
     }
 
     /**
@@ -1309,6 +1314,9 @@ export class Microprocessor {
      */
     STX() {
         this.WMW(this.addressRegister, this.indexRegister);
+        this.statusRegister.negative = this.indexRegister >> 15;
+        this.statusRegister.zero = this.indexRegister === 0;
+        this.statusRegister.overflow = 0;
     }
 
     /**
@@ -1316,8 +1324,10 @@ export class Microprocessor {
      * @param {number} ARG 
      * @returns {number}
      */
-    SUB(ARG) {
-        return this._cc_CarryOverflow_NegativeZero(this.operand > ARG ? 1 : 0, this.calculateOverflowStatus(ARG, this.operand, this.result = ARG - this.operand), this.result);
+    SUB(ARG, borrow = 0) {
+        const difference = ARG - this.operand - borrow;
+        this.result = difference;
+        return this._cc_CarryOverflow_NegativeZero(difference < 0, ((ARG ^ this.operand) & (ARG ^ difference) & 0x80) !== 0, difference);
     }
 
     /**
