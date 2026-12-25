@@ -295,11 +295,23 @@ function doStartEta3400Basic() {
 /** The H9 terminal coupled to the ETA-3400's serial port. */
 let h9;
 
+/** True between the local echo of Enter and the next line feed. */
+let lineFeedPending = false;
+
 /**
  * Writes a byte sent by the ETA-3400 expansion board's PIA to the terminal.
  * @param {number} byte
  */
 function eta3400TerminalWrite(byte) {
+    // After Enter the cursor only returns; the line feed is normally the
+    // host's (CR LF). Add it here if the host answers without one.
+    // Tiny BASIC pads CR LF with NUL/DEL bytes; those don't count.
+    if (lineFeedPending && (byte === 0x0A || (byte >= 0x20 && byte < 0x7F))) {
+        if (byte !== 0x0A) {
+            h9.put(0x0A);
+        }
+        lineFeedPending = false;
+    }
     h9.put(byte);
 }
 
@@ -454,7 +466,7 @@ window.addEventListener('load', () => {
         if (echo !== null) {
             eta3400TerminalWrite(echo);
             if (echo === 0x0D) {
-                eta3400TerminalWrite(0x0A);
+                lineFeedPending = true;
             } else if (echo === 0x08) {
                 eta3400TerminalWrite(0x20);
                 eta3400TerminalWrite(0x08);
