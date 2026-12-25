@@ -236,13 +236,19 @@ function jumpEta3400Cpu(address) {
     mpu.HALT(1);
 }
 
+/** Focuses the H9's screen and scrolls the whole terminal into view. */
+function focusTerminal() {
+    document.querySelector('#eta3400-terminal-screen').focus({ preventScroll: true });
+    document.querySelector('#eta3400-terminal-panel').scrollIntoView({ behavior: 'smooth' });
+}
+
 /**
  * Makes the embedded ETA-3400 terminal panel visible and moves keyboard
  * focus into its screen.
  */
 function showEta3400TerminalPanel() {
     document.querySelector('#eta3400-terminal-panel').hidden = false;
-    document.querySelector('#eta3400-terminal-screen').focus();
+    focusTerminal();
 }
 
 /**
@@ -254,7 +260,7 @@ function doToggleEta3400Terminal() {
     const panel = document.querySelector('#eta3400-terminal-panel');
     panel.hidden = !panel.hidden;
     if (!panel.hidden) {
-        document.querySelector('#eta3400-terminal-screen').focus();
+        focusTerminal();
         const mpu = globalThis.et3400.microprocessor;
         const inEta3400Rom = mpu.programCounter >= ROM_BASE && mpu.programCounter < ROM_BASE + ROM_SIZE;
         if (globalThis.et3400.powered && !inEta3400Rom) {

@@ -228,8 +228,8 @@ dialog form * {
 
 .eta3400-terminal-panel {
     clear: both;
-    /* As wide as #simulator-svg, which starts at the left edge. */
-    width: 800px;
+    /* Full window width; on low windows the whole screen stays visible. */
+    width: max(800px, min(calc(100vw - 30px), 200vh));
     margin: 10px 0 24px;
 }
 
