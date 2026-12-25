@@ -13,18 +13,17 @@ log=dist/build.log
 
     xcrun swiftc -O -swift-version 5 mac/main.swift -o "$app/Contents/MacOS/ET-3400"
 
-    # App-Symbol aus dem Projektbild; ohne Symbol laeuft die App auch.
+    # App-Symbol aus mac/icon.png (Vorlage: mac/icon.svg); ohne Symbol laeuft die App auch.
     icons=dist/AppIcon.iconset
     rm -rf "$icons" && mkdir -p "$icons"
-    sips -s format png -Z 1024 ET-3400.png --out dist/icon.png >/dev/null &&
-    sips -p 1024 1024 dist/icon.png >/dev/null &&
     for s in 16 32 128 256 512; do
-        sips -z $s $s dist/icon.png --out "$icons/icon_${s}x${s}.png" >/dev/null
-        sips -z $((s * 2)) $((s * 2)) dist/icon.png --out "$icons/icon_${s}x${s}@2x.png" >/dev/null
+        sips -z $s $s mac/icon.png --out "$icons/icon_${s}x${s}.png" >/dev/null
+        sips -z $((s * 2)) $((s * 2)) mac/icon.png --out "$icons/icon_${s}x${s}@2x.png" >/dev/null
     done &&
     iconutil -c icns "$icons" -o "$app/Contents/Resources/AppIcon.icns" ||
         echo "Hinweis: App-Symbol konnte nicht erzeugt werden."
 
+    touch "$app"
     codesign --force --sign - "$app"
     echo "BUILD OK"
 ) > "$log" 2>&1
