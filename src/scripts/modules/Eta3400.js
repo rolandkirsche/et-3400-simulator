@@ -24,25 +24,6 @@ export const ROM_SIZE = 0x1000;
  * `$1C00`-`$23FF`). Jumping here prints the "HTB1" banner and clears any
  * previously entered program; verified against the real ROM by simulating a
  * boot and a small `PRINT`/`RUN` session.
- *
- * Known issue: `LIST` only reprints the line number, not the line's text.
- * Root-caused (not just traced) to the Tiny BASIC "check for break" routine
- * at $1B1F: COMA unconditionally sets carry, ROLA rotates it based on the
- * complemented value's old bit 7, TSTM unconditionally clears carry again,
- * and SEC unconditionally sets it - every one of the 6800 opcodes involved
- * was individually verified against real 6800 semantics (including against
- * this simulator's own COM/ROL/TST implementations) and each behaves
- * correctly. But the specific sequence is a tautology: for every possible
- * byte read from $1000 (the terminal status register), it provably ends in
- * carry=1, so the caller's `BCS` after it always branches to the "exit early"
- * path - LIST bails right after the line number on every call, independent
- * of terminal/keyboard state. RUN is unaffected (it doesn't call this path).
- * Confirmed against Holger Veit's reconstructed source
- * (ittybittycomputers.com/IttyBitty/TinyBasic/TB_6800.asm) and Tom Pittman's
- * original TINY BASIC 6800 V.3R listing; unresolved whether this is a real,
- * shipped firmware quirk or a mislabeled/misunderstood routine purpose -
- * not fixed here since it would mean deviating from faithful CPU emulation
- * to special-case one routine's outcome.
  */
 export const BASIC_COLD_START = 0x1C00;
 
@@ -95,10 +76,12 @@ export class Mc6821Pia {
                 if (!(this.cra & 0x04)) {
                     return this.ddra;
                 }
-                // The Monitor's command loop polls TERM before calling INCH
-                // (`TST TERM` / `BPL`), treating bit 7 as "byte waiting".
-                // Mirror that convention here instead of the real ORA value.
-                return this.rxQueue.length > 0 ? 0x80 : 0x00;
+                // Bit 7 is the serial input line, which idles high (mark).
+                // Bytes are transferred by trapping INCH/OUTCH, so the line
+                // always looks idle here. Reading 0 means "start bit" or
+                // BREAK: Tiny BASIC's break check ($1B1F) then stops LIST
+                // after the first line number.
+                return 0x80;
             case PIA_CRA:
                 return this.cra;
             case PIA_ORB_DDRB:
