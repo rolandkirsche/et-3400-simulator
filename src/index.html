@@ -12,12 +12,15 @@
     <script src="./scripts/main.js" type="module"></script>
   </head>
   <body>
+    <nav class="pages">
+      <button type="button" id="page-et3400-button" class="active">Seite 1 &middot; ET-3400</button>
+      <button type="button" id="page-h9-button">Seite 2 &middot; H9 Terminal</button>
+    </nav>
     <menu>
       <li><button id="menu-power-button">Power <span id="menu-power-status">Off</span></button></li>
       <li><button id="menu-autoload-button">Auto-Load Program</button></li>
       <li><button id="menu-examine-button">Examine</button></li>
       <li><button id="menu-popout-button">Open Pop-out</button></li>
-      <li><button id="menu-eta3400-terminal-button">H9 Terminal</button></li>
       <li><button id="menu-eta3400-basic-button">Tiny BASIC</button></li>
     </menu>
     <div class="basic-interface">
@@ -20494,6 +20497,8 @@
         <div id="eta3400-terminal-screen" class="h9-screen" tabindex="0" aria-label="H9 Bildschirm"><canvas id="h9-canvas"></canvas></div>
       </div>
       <div class="h9-keys">
+        <button type="button" id="h9-monitor">Monitor</button>
+        <button type="button" id="h9-basic">Tiny BASIC</button>
         <button type="button" data-h9="break">BREAK</button>
         <button type="button" data-h9="cursorLeft">&#9664;</button>
         <button type="button" data-h9="cursorUp">&#9650;</button>

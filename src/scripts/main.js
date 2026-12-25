@@ -236,49 +236,60 @@ function jumpEta3400Cpu(address) {
     mpu.HALT(1);
 }
 
-/** Focuses the H9's screen and scrolls the whole terminal into view. */
-function focusTerminal() {
-    document.querySelector('#eta3400-terminal-screen').focus({ preventScroll: true });
-    document.querySelector('#eta3400-terminal-panel').scrollIntoView({ behavior: 'smooth' });
+/**
+ * Switches between page 1 (ET-3400 trainer) and page 2 (H9 terminal).
+ * @param {'et3400'|'h9'} page
+ */
+function showPage(page) {
+    const isTerminal = page === 'h9';
+    document.body.classList.toggle('page-h9', isTerminal);
+    document.querySelector('#eta3400-terminal-panel').hidden = !isTerminal;
+    document.querySelector('#page-h9-button').classList.toggle('active', isTerminal);
+    document.querySelector('#page-et3400-button').classList.toggle('active', !isTerminal);
+    window.scrollTo(0, 0);
+    if (isTerminal) {
+        document.querySelector('#eta3400-terminal-screen').focus({ preventScroll: true });
+    } else {
+        document.activeElement?.blur();
+    }
 }
 
-/**
- * Makes the embedded ETA-3400 terminal panel visible and moves keyboard
- * focus into its screen.
- */
-function showEta3400TerminalPanel() {
-    document.querySelector('#eta3400-terminal-panel').hidden = false;
-    focusTerminal();
-}
-
-/**
- * Shows or hides the embedded ETA-3400 terminal panel. When showing it,
- * jumps into the Monitor unless the CPU is already running somewhere inside
- * the accessory ROM (e.g. the user already did this, or started Tiny BASIC).
- */
-function doToggleEta3400Terminal() {
-    const panel = document.querySelector('#eta3400-terminal-panel');
-    panel.hidden = !panel.hidden;
-    if (!panel.hidden) {
-        focusTerminal();
-        const mpu = globalThis.et3400.microprocessor;
-        const inEta3400Rom = mpu.programCounter >= ROM_BASE && mpu.programCounter < ROM_BASE + ROM_SIZE;
-        if (globalThis.et3400.powered && !inEta3400Rom) {
-            jumpEta3400Cpu(ROM_BASE);
-        }
+/** The terminal needs a running trainer, so switch it on if necessary. */
+function ensurePower() {
+    if (!globalThis.et3400.powered) {
+        globalThis.et3400.powerButton();
     }
 }
 
 /**
- * Shows the embedded terminal and cold-starts Tiny BASIC, printing its
- * "HTB1" banner and discarding any previously entered program.
+ * Shows the terminal and jumps into the Monitor, unless the CPU already is
+ * running inside the accessory ROM. On real hardware this is "PC 1400 DO".
+ */
+function doShowTerminal() {
+    showPage('h9');
+    ensurePower();
+    const mpu = globalThis.et3400.microprocessor;
+    if (mpu.programCounter < ROM_BASE || mpu.programCounter >= ROM_BASE + ROM_SIZE) {
+        jumpEta3400Cpu(ROM_BASE);
+    }
+}
+
+/** Restarts the Monitor, which prints its "MON>" prompt. */
+function doStartEta3400Monitor() {
+    showPage('h9');
+    ensurePower();
+    jumpEta3400Cpu(ROM_BASE);
+}
+
+/**
+ * Shows the terminal and cold-starts Tiny BASIC, printing its "HTB1" banner
+ * and discarding any previously entered program.
  */
 function doStartEta3400Basic() {
-    showEta3400TerminalPanel();
-    if (globalThis.et3400.powered) {
-        globalThis.et3400.expansionBoard.pia.initializeTerminalPort();
-        jumpEta3400Cpu(BASIC_COLD_START);
-    }
+    showPage('h9');
+    ensurePower();
+    globalThis.et3400.expansionBoard.pia.initializeTerminalPort();
+    jumpEta3400Cpu(BASIC_COLD_START);
 }
 
 /** The H9 terminal coupled to the ETA-3400's serial port. */
@@ -399,7 +410,10 @@ window.addEventListener('load', () => {
     h9 = new H9Terminal(document.querySelector('#h9-canvas'));
     setInterval(() => h9.render(), 120);
     registerTerminalControls();
-    document.querySelector('#menu-eta3400-terminal-button').addEventListener('click', doToggleEta3400Terminal);
+    document.querySelector('#page-et3400-button').addEventListener('click', () => showPage('et3400'));
+    document.querySelector('#page-h9-button').addEventListener('click', doShowTerminal);
+    document.querySelector('#h9-monitor').addEventListener('click', doStartEta3400Monitor);
+    document.querySelector('#h9-basic').addEventListener('click', doStartEta3400Basic);
     document.querySelector('#menu-eta3400-basic-button').addEventListener('click', doStartEta3400Basic);
     document.querySelector('#eta3400-terminal-screen').addEventListener('keydown', (event) => {
         event.preventDefault();
